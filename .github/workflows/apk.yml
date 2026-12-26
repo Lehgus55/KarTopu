@@ -1,20 +1,48 @@
-name: Inspect KarMobil security
+name: Build safer KarTopu APK
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/apk.yml']
+    paths:
+      - 'KarMobil-Android-fixed.zip'
+      - '.github/workflows/apk.yml'
+
 permissions:
-  contents: read
+  contents: write
+
 jobs:
-  inspect:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Inspect source
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Unpack project and minimize accessibility events
         run: |
           mkdir -p project
           unzip -o KarMobil-Android-fixed.zip -d project
-          for f in project/app/src/main/java/com/kar/mobil/KarService.java project/app/src/main/java/com/kar/mobil/MainActivity.java project/app/src/main/res/xml/service.xml project/app/src/main/assets/index.html; do
-            echo "===== $f ====="
-            sed -n '1,260p' "$f"
-          done
+          sed -i 's/|typeViewScrolled//g' project/app/src/main/res/xml/service.xml
+          echo "===== Accessibility configuration ====="
+          cat project/app/src/main/res/xml/service.xml
+          echo "===== Manifest permissions and services ====="
+          cat project/app/src/main/AndroidManifest.xml
+      - name: Build APK
+        run: |
+          gradle -p project assembleDebug
+          cp project/app/build/outputs/apk/debug/app-debug.apk KarTopu.apk
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KarTopu-safer-APK
+          path: KarTopu.apk
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "safe-v${{ github.run_number }}" KarTopu.apk \
+            --title "KarTopu safer build ${{ github.run_number }}" \
+            --notes "Accessibility feature retained; unused view-scrolled event removed."
