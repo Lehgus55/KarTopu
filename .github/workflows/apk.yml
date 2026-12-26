@@ -1,8 +1,9 @@
-name: Build safer KarTopu APK
+name: Build KarMobil APK
 on:
   workflow_dispatch:
   push:
     paths:
+      - 'KarMobil-2.1-duzeltilmis.zip'
       - 'KarMobil-Android-fixed.zip'
       - '.github/workflows/apk.yml'
 
@@ -21,28 +22,38 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Unpack project and minimize accessibility events
+      - name: Select and unpack source
+        shell: bash
         run: |
+          set -euo pipefail
+          if [[ -f KarMobil-2.1-duzeltilmis.zip ]]; then
+            SOURCE_ZIP=KarMobil-2.1-duzeltilmis.zip
+          elif [[ -f KarMobil-Android-fixed.zip ]]; then
+            SOURCE_ZIP=KarMobil-Android-fixed.zip
+          else
+            echo "KarMobil source ZIP not found" >&2
+            exit 1
+          fi
           mkdir -p project
-          unzip -o KarMobil-Android-fixed.zip -d project
-          sed -i 's/|typeViewScrolled//g' project/app/src/main/res/xml/service.xml
-          echo "===== Accessibility configuration ====="
-          cat project/app/src/main/res/xml/service.xml
-          echo "===== Manifest permissions and services ====="
+          unzip -o "$SOURCE_ZIP" -d project
+          if [[ -f project/app/src/main/res/xml/service.xml ]]; then
+            sed -i 's/|typeViewScrolled//g' project/app/src/main/res/xml/service.xml
+          fi
+          echo "Building from: $SOURCE_ZIP"
           cat project/app/src/main/AndroidManifest.xml
       - name: Build APK
         run: |
           gradle -p project assembleDebug
-          cp project/app/build/outputs/apk/debug/app-debug.apk KarTopu.apk
+          cp project/app/build/outputs/apk/debug/app-debug.apk KarMobil.apk
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: KarTopu-safer-APK
-          path: KarTopu.apk
+          name: KarMobil-APK
+          path: KarMobil.apk
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "safe-v${{ github.run_number }}" KarTopu.apk \
-            --title "KarTopu safer build ${{ github.run_number }}" \
-            --notes "Accessibility feature retained; unused view-scrolled event removed."
+          gh release create "karmobil-v${{ github.run_number }}" KarMobil.apk \
+            --title "KarMobil build ${{ github.run_number }}" \
+            --notes "Built from the source ZIP committed to this repository."
