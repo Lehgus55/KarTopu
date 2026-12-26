@@ -24,10 +24,17 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build APK
+      - name: Unpack and audit Android permissions
         run: |
           mkdir -p project
           unzip -o KarMobil-Android-fixed.zip -d project
+          echo "===== ANDROID MANIFESTS ====="
+          find project -name AndroidManifest.xml -type f -print -exec cat {} \;
+          echo "===== PERMISSION REFERENCES IN SOURCE ====="
+          grep -RInE 'uses-permission|requestPermissions|MANAGE_EXTERNAL_STORAGE|READ_CONTACTS|READ_SMS|ACCESS_FINE_LOCATION|RECORD_AUDIO|CAMERA' project/app/src project/app 2>/dev/null || true
+
+      - name: Build APK
+        run: |
           gradle -p project assembleDebug
           cp project/app/build/outputs/apk/debug/app-debug.apk KarTopu.apk
 
